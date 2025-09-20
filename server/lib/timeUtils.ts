@@ -23,6 +23,41 @@ export function toICSDateFormat(isoString: string): string {
 }
 
 /**
+ * Escape text for ICS format
+ */
+export function escapeICSText(text: string): string {
+  if (!text) return '';
+  
+  return text
+    // First escape existing backslashes, commas, and semicolons
+    .replace(/[\\,;]/g, '\\$&')
+    // Then replace actual newlines with literal \n (not escaped backslashes)
+    .replace(/[\r\n]/g, '\\n');
+}
+
+/**
+ * Fold long lines to 75 octets per RFC 5545
+ */
+export function foldICSLine(line: string): string {
+  if (line.length <= 75) return line;
+  
+  const folded = [];
+  let pos = 0;
+  
+  // First line can be 75 chars
+  folded.push(line.substring(pos, 75));
+  pos = 75;
+  
+  // Subsequent lines start with space and can be 74 chars
+  while (pos < line.length) {
+    folded.push(' ' + line.substring(pos, pos + 74));
+    pos += 74;
+  }
+  
+  return folded.join('\r\n');
+}
+
+/**
  * Generate ICS calendar content from events
  */
 export function generateICSCalendar(events: any[]): string {
@@ -49,14 +84,18 @@ export function generateICSCalendar(events: any[]): string {
     if (event.tags) descriptionParts.push(`Tags: ${event.tags}`);
     const description = descriptionParts.join('\\n');
 
+    // Escape and fold lines properly
+    const summaryLine = foldICSLine(`SUMMARY:${escapeICSText(event.title)}`);
+    const descriptionLine = foldICSLine(`DESCRIPTION:${escapeICSText(description)}`);
+
     icsContent += '\r\n' + [
       'BEGIN:VEVENT',
       `UID:${uid}`,
       `DTSTAMP:${timestamp}`,
       `DTSTART:${dtstart}`,
       `DTEND:${dtend}`,
-      `SUMMARY:${event.title.replace(/[,;\\]/g, '\\$&')}`, // Escape special characters
-      `DESCRIPTION:${description.replace(/[,;\\]/g, '\\$&')}`,
+      summaryLine,
+      descriptionLine,
       'END:VEVENT'
     ].join('\r\n');
   }
@@ -66,17 +105,8 @@ export function generateICSCalendar(events: any[]): string {
 }
 
 /**
- * Sanitize input text to prevent XSS and other issues
+ * Basic text sanitization - just trim whitespace
  */
 export function sanitizeText(text: string): string {
-  return text.trim().replace(/[<>\"'&]/g, (match) => {
-    const escapeMap: { [key: string]: string } = {
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#x27;',
-      '&': '&amp;'
-    };
-    return escapeMap[match] || match;
-  });
+  return text.trim();
 }

@@ -30,7 +30,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(201).json(event);
     } catch (error) {
       console.error("Error creating event:", error);
-      res.status(400).json({ 
+      res.status(422).json({ 
         error: "Invalid event data", 
         details: error instanceof Error ? error.message : "Unknown error" 
       });

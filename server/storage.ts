@@ -37,8 +37,13 @@ export class SqliteStorage implements IStorage {
         end_at TEXT NOT NULL,
         duration_sec INTEGER NOT NULL,
         tags TEXT,
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        created_at TEXT NOT NULL
       )
+    `);
+    
+    // Create index on start_at for better query performance
+    this.db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_events_start_at ON events(start_at DESC)
     `);
   }
 
@@ -49,13 +54,13 @@ export class SqliteStorage implements IStorage {
   }
 
   async getAllEvents(): Promise<Event[]> {
-    const stmt = this.db.prepare("SELECT * FROM events ORDER BY created_at DESC");
+    const stmt = this.db.prepare("SELECT * FROM events ORDER BY start_at DESC");
     const rows = stmt.all() as Event[];
     return rows;
   }
 
   async getLatestEvents(limit: number): Promise<Event[]> {
-    const stmt = this.db.prepare("SELECT * FROM events ORDER BY created_at DESC LIMIT ?");
+    const stmt = this.db.prepare("SELECT * FROM events ORDER BY start_at DESC LIMIT ?");
     const rows = stmt.all(limit) as Event[];
     return rows;
   }
