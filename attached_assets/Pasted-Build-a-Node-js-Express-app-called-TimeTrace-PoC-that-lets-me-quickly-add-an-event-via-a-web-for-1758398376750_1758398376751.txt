@@ -1,0 +1,73 @@
+Build a Node.js + Express app called “TimeTrace PoC” that lets me quickly add an event via a web form and view it as JSON and an ICS feed.
+
+Requirements:
+	•	Use Express and SQLite (better-sqlite3). No frontend framework; just server-rendered HTML with minimal CSS.
+	•	Listen on process.env.PORT or 3000.
+	•	Store times in UTC ISO 8601.
+
+Data:
+	•	SQLite file: data/events.db
+	•	Table: events
+	•	id INTEGER PK
+	•	title TEXT NOT NULL
+	•	source TEXT NULL
+	•	note TEXT NULL
+	•	start_at TEXT NOT NULL  // ISO string UTC
+	•	end_at TEXT NOT NULL    // ISO string UTC
+	•	duration_sec INTEGER NOT NULL
+	•	tags TEXT NULL          // comma-separated
+	•	created_at TEXT NOT NULL DEFAULT current_timestamp
+
+Routes:
+	1.	GET /
+	•	Show a simple, mobile-friendly form:
+	•	title (text, required)
+	•	source (select: share, spotify, strava, github, gitlab, netflix, other)
+	•	note (textarea, optional)
+	•	start_at (datetime-local, required)
+	•	Either end_at (datetime-local) or duration_min (number). If duration_min is provided, compute end_at = start_at + duration.
+	•	tags (text, placeholder “work, podcast, code”)
+	•	Client-side hinting, minimal styling.
+	2.	POST /events
+	•	Validate inputs.
+	•	Convert datetime-local to UTC ISO strings.
+	•	If duration_min provided, compute end_at.
+	•	Compute duration_sec.
+	•	Normalise tags to comma-separated, trimmed, lower-case.
+	•	Insert into SQLite.
+	•	Redirect to /events with a flash-style message “Saved”.
+	3.	GET /events
+	•	Simple HTML list of latest 50 events with title, time range, tags, and source.
+	•	Link to /feed and /calendar.ics.
+	4.	GET /feed
+	•	Return latest 100 events as JSON array:
+[{id, title, source, note, start_at, end_at, duration_sec, tags: [..], created_at}].
+	•	Parse tags to an array when serialising.
+	5.	GET /calendar.ics
+	•	Return a valid ICS feed (text/calendar) of all events (or the latest 200).
+	•	Each VEVENT includes UID, DTSTAMP, DTSTART, DTEND, SUMMARY=title, DESCRIPTION=source + note + tags.
+	6.	GET /healthz
+	•	Returns 200 with {status:“ok”} JSON.
+
+Other:
+	•	Add basic input sanitisation.
+	•	Small helper to force UTC conversion.
+	•	Minimal error handling page.
+	•	Project structure:
+	•	index.js (server)
+	•	lib/db.js (SQLite init + helpers)
+	•	lib/time.js (UTC conversions)
+	•	views/ (EJS or Pug or plain template strings) - keep it simple
+	•	public/styles.css
+	•	data/events.db (auto-create if missing)
+	•	Package scripts:
+	•	“start”: “node index.js”,
+	•	“dev”: “nodemon index.js”
+	•	README.md:
+	•	How to run, routes overview, example cURL to POST /events.
+
+Acceptance criteria:
+	•	I can open /, submit the form, and see the event on /events.
+	•	/feed returns JSON with my event.
+	•	/calendar.ics imports into Google Calendar and shows my event.
+	•	Works on mobile Safari and Chrome.
