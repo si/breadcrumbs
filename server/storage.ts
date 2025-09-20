@@ -1,5 +1,8 @@
 import { type Event, type InsertEvent } from "@shared/schema";
 import { randomUUID } from "crypto";
+import Database from "better-sqlite3";
+import { existsSync, mkdirSync } from "fs";
+import { join } from "path";
 
 // Storage interface for TimeTrace PoC events
 export interface IStorage {
@@ -9,26 +12,52 @@ export interface IStorage {
   createEvent(event: InsertEvent): Promise<Event>;
 }
 
-export class MemStorage implements IStorage {
-  private events: Map<string, Event>;
+export class SqliteStorage implements IStorage {
+  private db: Database.Database;
 
-  constructor() {
-    this.events = new Map();
+  constructor(dbPath?: string) {
+    // Ensure data directory exists
+    const dataDir = join(process.cwd(), "data");
+    if (!existsSync(dataDir)) {
+      mkdirSync(dataDir, { recursive: true });
+    }
+    
+    // Initialize SQLite database
+    const defaultPath = join(dataDir, "events.db");
+    this.db = new Database(dbPath || defaultPath);
+    
+    // Create events table if it doesn't exist
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS events (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        source TEXT,
+        note TEXT,
+        start_at TEXT NOT NULL,
+        end_at TEXT NOT NULL,
+        duration_sec INTEGER NOT NULL,
+        tags TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
   }
 
   async getEvent(id: string): Promise<Event | undefined> {
-    return this.events.get(id);
+    const stmt = this.db.prepare("SELECT * FROM events WHERE id = ?");
+    const row = stmt.get(id) as Event | undefined;
+    return row;
   }
 
   async getAllEvents(): Promise<Event[]> {
-    return Array.from(this.events.values()).sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    );
+    const stmt = this.db.prepare("SELECT * FROM events ORDER BY created_at DESC");
+    const rows = stmt.all() as Event[];
+    return rows;
   }
 
   async getLatestEvents(limit: number): Promise<Event[]> {
-    const allEvents = await this.getAllEvents();
-    return allEvents.slice(0, limit);
+    const stmt = this.db.prepare("SELECT * FROM events ORDER BY created_at DESC LIMIT ?");
+    const rows = stmt.all(limit) as Event[];
+    return rows;
   }
 
   async createEvent(insertEvent: InsertEvent): Promise<Event> {
@@ -74,9 +103,26 @@ export class MemStorage implements IStorage {
       created_at: now,
     };
     
-    this.events.set(id, event);
+    // Insert into SQLite database
+    const stmt = this.db.prepare(`
+      INSERT INTO events (id, title, source, note, start_at, end_at, duration_sec, tags, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    
+    stmt.run(
+      event.id,
+      event.title,
+      event.source,
+      event.note,
+      event.start_at,
+      event.end_at,
+      event.duration_sec,
+      event.tags,
+      event.created_at
+    );
+    
     return event;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new SqliteStorage();
